@@ -1,0 +1,83 @@
+#version: '3.8'
+
+services:
+
+  # ThingsBoard IoT platform
+  mytb:
+    restart: always
+    image: thingsboard/tb-postgres:3.8.1
+    container_name: tb_hua
+    ports:
+      - "8080:9090"
+      - "1883:1883"
+      - "7070:7070"
+      - "5683-5688:5683-5688/udp"
+    environment:
+      TB_QUEUE_TYPE: rabbitmq
+      TB_QUEUE_RABBIT_MQ_USERNAME: user
+      TB_QUEUE_RABBIT_MQ_PASSWORD: password
+      TB_QUEUE_RABBIT_MQ_HOST: rabbitmq
+      TB_QUEUE_RABBIT_MQ_PORT: 5672
+    volumes:
+      - mytb-data:/data #Persist data and logs through docker volume
+      - mytb-logs:/var/log/thingsboard
+      #- ./mytb-data:/data #Persist data and logs through mounted host directories-- host dirs (./mytb-data etc.) needs to have been precreated by same docker user to avoid permission issues
+      #- ./mytb-logs:/var/log/thingsboard
+      
+
+  # Node-RED 
+  node-red:
+    image: gkousiou/nodelab:latest
+    container_name: node-red_hua
+    restart: always
+    user: "node-red"
+    environment:
+      - TZ=Europe/Athens
+    ports:
+      - "1880:1880" # Node-RED UI/Editor
+    depends_on:
+      - rabbitmq
+      - minio
+    volumes:
+      - nodered_data:/data # Persist flows, settings, and nodes on docker volume
+      #- ./nodered_data:/data # Persist flows, settings, and nodes on mounted host dir-- host dir (./nodered_data) needs to have been precreated by same docker user to avoid permission issues
+
+  # RabbitMQ (Message Broker)
+  rabbitmq:
+    image: rabbitmq:3.12-management # Includes management plugin for UI
+    container_name: rabbitmq_hua
+    restart: always
+    environment:
+      - RABBITMQ_DEFAULT_USER=user
+      - RABBITMQ_DEFAULT_PASS=password
+    ports:
+      - "5672:5672" # Standard AMQP port
+      - "15672:15672" # Management UI port
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq # Persist queue and broker data on docker volume
+      #- ./rabbitmq_data:/var/lib/rabbitmq # Persist queue and broker data on host directory-- host dir (./rabbitmq_data) needs to have been precreated by same docker user to avoid permission issues
+  # MinIO 
+  minio:
+    image: bitnamilegacy/minio:2025.4.22
+    container_name: minio_hua
+    restart: always
+    #user: '1001'
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+      #MINIO_SERVER_URL:http://<YOUR_EXTERNAL_IP>:9000 
+    command: server /bitnami/minio/data --console-address ":9001"
+    ports:
+      - "9000:9000" # MinIO API port
+      - "9001:9001" # MinIO Console/Browser UI port
+    volumes:
+      - minio_data:/bitnami/minio/data # Persist object data through volume
+      #- ./minio_data:/bitnami/minio/data #Persist object data through mounted directory from host-- host dir (./minio_data) needs to have been precreated by same docker user to avoid permission issues
+
+#comment this section if the mounted host dirs are selected
+volumes:
+  minio_data:
+  nodered_data:
+  rabbitmq_data:
+  mytb-data:
+  mytb-logs:
